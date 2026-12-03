@@ -173,7 +173,7 @@ const PRIVACY = {
         '• Full Name\n' +
         '• Mobile Number (required for OTP verification)\n' +
         '• Vehicle Number\n' +
-        '• Emergency Contacts (minimum 1 and maximum 4), including each contact\'s name and mobile number.\n' +
+        '• Emergency Contacts (minimum 1 and maximum 3), including each contact\'s name and mobile number.\n' +
         '• Blood Group (Mandatory) — Required to help emergency responders and first responders identify your blood group during emergencies when your QR code is scanned.\n' +
         '• Shipping Address (Mandatory) — Required to process, ship, and deliver your purchased QR sticker.\n\n' +
         'We do not require your RC details, vehicle make, model, or other vehicle information.\n\n' +
