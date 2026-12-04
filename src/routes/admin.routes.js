@@ -94,51 +94,62 @@ router.post(
     // resync gets silently swallowed by the catch. See migration 023
     // for the historical write-up.
     try {
-      // Floor is one below the new manual MIN (10001) — setval(…, true)
-      // means nextval returns floor+1, so 10000 here gives the first
-      // sticker '10001'. Previous value (70000) was tied to the old
-      // 70000..999999 range retired in scripts/reset_fresh.sql.
+      // The sequence's MINVALUE is 10001 (see scripts/reset_fresh.sql), so
+      // setval can't go below it. With no stickers yet, set it to 10001
+      // with is_called=false so the first nextval returns 10001; otherwise
+      // set it to the highest digits in use so nextval returns max+1.
+      // Never moves the sequence backwards.
       await pool.query(`
-        SELECT setval('qrdata_digits_manual_seq',
-                      GREATEST(
-                        (SELECT COALESCE(MAX(CAST(digits::text AS INT)), 0)
-                           FROM manual_qr WHERE digits::text ~ '^[0-9]+$'),
-                        (SELECT COALESCE(MAX(CAST(digits::text AS INT)), 0)
-                           FROM qrdata
-                          WHERE is_manual = true AND digits::text ~ '^[0-9]+$'),
-                        10000
-                      ),
-                      true)
+        WITH m AS (
+          SELECT GREATEST(
+                   (SELECT COALESCE(MAX(CAST(digits::text AS INT)), 0)
+                      FROM manual_qr WHERE digits::text ~ '^[0-9]+$'),
+                   (SELECT COALESCE(MAX(CAST(digits::text AS INT)), 0)
+                      FROM qrdata
+                     WHERE is_manual = true AND digits::text ~ '^[0-9]+$')
+                 ) AS used,
+                 (SELECT last_value FROM qrdata_digits_manual_seq) AS last,
+                 (SELECT is_called FROM qrdata_digits_manual_seq) AS called
+        )
+        SELECT CASE
+                 WHEN used < 10001 THEN NULL
+                 WHEN called AND last >= used THEN NULL
+                 ELSE setval('qrdata_digits_manual_seq', used, true)
+               END
+          FROM m
       `);
     } catch (e) {
       console.warn('[admin/mint] pre-mint sequence resync skipped:', e.message);
     }
 
-    const created = [];
+    const uniqueIds = [];
+    const referralCodes = [];
+    for (let i = 0; i < count; i++) {
+      uniqueIds.push(randomUUID());
+      referralCodes.push(
+        customCodes ? String(customCodes[i]).trim() : `${prefix}${generateReferralCode()}`
+      );
+    }
+
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
-      for (let i = 0; i < count; i++) {
-        const uniqueId = randomUUID();
-        const referralCode = customCodes
-          ? String(customCodes[i]).trim()
-          : `${prefix}${generateReferralCode()}`;
-        // LPAD so a short sequence value (e.g. '12', '345') lands on
-        // the sticker as a 5-digit code ('00012', '00345'). See the
-        // same pad applied in qr.service.js for the paid-QR path.
-        const seqRes = await client.query(
-          `SELECT LPAD(nextval('qrdata_digits_manual_seq')::text, 5, '0') AS digits`
-        );
-        const digits = seqRes.rows[0].digits;
-        const insertRes = await client.query(
-          `INSERT INTO manual_qr (qr_unique_id, referral_code, digits, is_active)
-           VALUES ($1, $2, $3, true)
-           RETURNING id, qr_unique_id, referral_code, digits, is_active, created_at`,
-          [uniqueId, referralCode, digits]
-        );
-        created.push(insertRes.rows[0]);
-      }
+      // One INSERT for the whole batch. Doing two queries per sticker
+      // took ~2.5 minutes for 500 over the Supabase pooler.
+      // LPAD so a short sequence value (e.g. '12', '345') lands on the
+      // sticker as a 5-digit code ('00012', '00345'). See the same pad
+      // applied in qr.service.js for the paid-QR path.
+      const insertRes = await client.query(
+        `INSERT INTO manual_qr (qr_unique_id, referral_code, digits, is_active)
+         SELECT t.uid::uuid, t.code,
+                LPAD(nextval('qrdata_digits_manual_seq')::text, 5, '0'), true
+           FROM unnest($1::text[], $2::text[]) WITH ORDINALITY AS t(uid, code, n)
+          ORDER BY t.n
+         RETURNING id, qr_unique_id, referral_code, digits, is_active, created_at`,
+        [uniqueIds, referralCodes]
+      );
       await client.query('COMMIT');
+      const created = insertRes.rows.sort((a, b) => Number(a.digits) - Number(b.digits));
 
       const publicUrl = String(config.publicAppUrl || '').replace(/\/$/, '');
       const withUrls = created.map((row) => ({

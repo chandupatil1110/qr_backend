@@ -52,7 +52,9 @@ app.use(cors());
 // req.body is a Buffer containing the exact signed bytes.
 app.use('/api/razorpay/webhook', express.raw({ type: '*/*', limit: '1mb' }));
 
-app.use(express.json());
+// 1 MB (default is 100 KB): the admin "Download ZIP" posts back every
+// minted sticker, and a full 500-sticker batch is ~135 KB of JSON.
+app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true }));
 
 // ─── Rate limiting ──────────────────────────────────────────────────────
