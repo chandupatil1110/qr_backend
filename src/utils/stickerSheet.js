@@ -1,8 +1,9 @@
 // Print-ready sheets of manual QR stickers, as a PDF at true physical size.
 //
-//   Sheet   12 × 18 in
-//   Sticker 2.8 × 3.5 in, 4 across × 5 down = 20 per sheet
-//   Cell    3.0 × 3.6 in, sticker centred, thin cut lines between cells
+//   Sheet   11.5 × 17.5 in
+//   Sticker 2.7 × 3.4 in, 4 across × 5 down = 20 per sheet
+//   Cell    2.875 × 3.5 in, sticker centred, leaving a cutting gap of
+//           0.175 in between columns and 0.1 in between rows
 //
 // The artwork that never changes (header, brackets, wordmark, footer) is
 // embedded once and reused for every sticker. The QR code and extension
@@ -21,9 +22,9 @@ import {
 const IN = 72; // PDF points per inch
 
 export const SHEET = {
-  width: 12, height: 18,
+  width: 11.5, height: 17.5,
   cols: 4, rows: 5,
-  stickerWidth: 2.8, stickerHeight: 3.5,
+  stickerWidth: 2.7, stickerHeight: 3.4,
 };
 export const STICKERS_PER_SHEET = SHEET.cols * SHEET.rows;
 
@@ -73,7 +74,7 @@ function drawCutLines(page) {
  */
 export async function renderStickerSheetsPdf(items) {
   const pdf = await PDFDocument.create();
-  pdf.setTitle('QR 4 Emergency sticker sheets (12 x 18 in)');
+  pdf.setTitle('QR 4 Emergency sticker sheets (11.5 x 17.5 in)');
   const art = await pdf.embedPng(await renderStickerTemplatePng());
 
   const w = SHEET.stickerWidth * IN;

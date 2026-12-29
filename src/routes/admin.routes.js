@@ -192,7 +192,7 @@ router.post(
 
 // ─── POST /api/admin/manual-qr/zip ──────────────────────────────────────
 // Bundle a list of just-minted (or looked-up) manual QRs into a
-// downloadable ZIP: a print-ready PDF (12 × 18 in sheets, 20 stickers
+// downloadable ZIP: a print-ready PDF (11.5 × 17.5 in sheets, 20 stickers
 // each), one PNG per row (encoding alert_url), plus a manifest.csv. Client posts the items straight back after a successful
 // /mint call — no server-side batch state, no DB re-lookup.
 //
@@ -240,7 +240,7 @@ router.post(
       }
 
       // Same order as manifest.csv: left to right, top to bottom.
-      zip.file('print-sheets-12x18.pdf', await renderStickerSheetsPdf(items));
+      zip.file('print-sheets-11.5x17.5.pdf', await renderStickerSheetsPdf(items));
 
       // Manifest so the printer has both the visual QRs and the raw
       // metadata mapping.

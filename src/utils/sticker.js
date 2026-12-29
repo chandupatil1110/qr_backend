@@ -540,8 +540,8 @@ export function stickerDigitsPaths(digits) {
 }
 
 /**
- * The sticker artwork without QR or digits. 4× the base size is ~650 DPI
- * at the 2.8 in printed width.
+ * The sticker artwork without QR or digits. 4× the base size is ~680 DPI
+ * at the 2.7 in printed width.
  */
 export async function renderStickerTemplatePng() {
   if (!(await ensureFontsLoaded())) throw new Error('Sticker fonts failed to load');
