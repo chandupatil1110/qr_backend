@@ -30,6 +30,7 @@
     "jszip": "^3.10.1",
     "nodemailer": "^6.10.1",
     "opentype.js": "^2.0.0",
+    "pdf-lib": "^1.17.1",
     "pg": "^8.13.1",
     "qrcode": "^1.5.4",
     "razorpay": "^2.9.5",

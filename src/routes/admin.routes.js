@@ -6,6 +6,7 @@ import { pool } from '../db/pool.js';
 import { config } from '../config/index.js';
 import { requireAdmin } from '../middleware/adminAuth.js';
 import { renderStickerPng } from '../utils/sticker.js';
+import { renderStickerSheetsPdf } from '../utils/stickerSheet.js';
 import {
   removeObject,
   storageConfigured,
@@ -191,8 +192,8 @@ router.post(
 
 // ─── POST /api/admin/manual-qr/zip ──────────────────────────────────────
 // Bundle a list of just-minted (or looked-up) manual QRs into a
-// downloadable ZIP: one PNG per row (encoding alert_url), plus a
-// manifest.csv. Client posts the items straight back after a successful
+// downloadable ZIP: a print-ready PDF (12 × 18 in sheets, 20 stickers
+// each), one PNG per row (encoding alert_url), plus a manifest.csv. Client posts the items straight back after a successful
 // /mint call — no server-side batch state, no DB re-lookup.
 //
 // Body: { items: [{ alert_url: string, digits: string|number,
@@ -237,6 +238,9 @@ router.post(
           [it.digits, it.referral_code, it.qr_unique_id || '', it.alert_url].join(',')
         );
       }
+
+      // Same order as manifest.csv: left to right, top to bottom.
+      zip.file('print-sheets-12x18.pdf', await renderStickerSheetsPdf(items));
 
       // Manifest so the printer has both the visual QRs and the raw
       // metadata mapping.

@@ -291,6 +291,8 @@
         Enter how many stickers to mint and the referral code they should all
         be linked to. Each sticker gets its own UUID + 5-digit extension code;
         the referral code is shared across every sticker in this batch.
+        The ZIP includes a print-ready PDF: 12 × 18 in sheets, 20 stickers
+        (2.8 × 3.5 in) per sheet.
       </p>
       <div id="mint-err" class="err hidden"></div>
       <div class="grid2">
@@ -501,7 +503,7 @@
       URL.revokeObjectURL(url);
 
       $('mint-modal-msg').textContent =
-        `Downloaded ${res.items.length} QR${res.items.length === 1 ? '' : 's'} — check your Downloads folder.`;
+        `Downloaded ${res.items.length} QR${res.items.length === 1 ? '' : 's'} — check your Downloads folder. For printing, use print-sheets-12x18.pdf at 100% / Actual size.`;
     } catch (e) {
       // If the mint DB rows already committed but ZIP failed, tell the
       // admin so they know the rows exist and can be redownloaded

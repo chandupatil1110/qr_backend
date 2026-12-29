@@ -250,72 +250,79 @@ export function textPath(text, x, y, {
 // rasterises at 3× (width * 3 on the outer svg) for print-crisp PNGs.
 const W = 460;
 
+// Vertical layout — matches the PDF reference:
+//   1. Red header: QR 4 EMERGENCY + SCAN TO CALL OWNER
+//   2. QR frame with corner brackets.
+//      Top bracket line:    vehicle number (where auto QR)
+//      Bottom bracket line: actual extension digits (NOT the
+//                           "Extension Number" placeholder label — the
+//                           real printed digits sit on this line, same
+//                           red mono treatment as the vehicle number)
+//      Red medical crosses flanking the frame OUTSIDE on left + right
+//   3. Centered large "BE NAYAK" wordmark
+//   4. Small "qr4emergency.com" line
+//   5. Red footer: ⚠ ACCIDENT | 📍 TRACKING | ℗ NO PARKING
+const HEADER_H = 80;
+const HEADER_TO_FRAME_GAP = 24; // clearance above vehicle text (text extends above frame top)
+
+const QR_SIZE = 260;
+const QR_MARGIN_TOP = 18;    // gap between QR top and top bracket line
+const QR_MARGIN_BOTTOM = 18; // gap between QR bottom and bottom bracket line
+const QR_FRAME_H = QR_SIZE + QR_MARGIN_TOP + QR_MARGIN_BOTTOM;
+const QR_FRAME_W = 300;
+const QR_FRAME_TOP = HEADER_H + HEADER_TO_FRAME_GAP;
+const QR_FRAME_X = (W - QR_FRAME_W) / 2;
+const QR_X = (W - QR_SIZE) / 2;
+const QR_Y = QR_FRAME_TOP + QR_MARGIN_TOP;
+
+// Text baselines centred vertically on the bracket lines. The 10 / 7
+// offsets are ~35% of the font sizes used (vehicle = mono 28, ext
+// label = heading 20).
+const VEHICLE_BASELINE_Y = QR_FRAME_TOP + 10;              // sits ON top bracket line
+const EXT_LABEL_BASELINE_Y = QR_FRAME_TOP + QR_FRAME_H + 7; // "EXTENSION NO." on bottom bracket line
+
+// Block below the QR frame, in order:
+//   1. Big red mono extension digits (own dedicated row, clean space)
+//   2. Large "BE NAYAK" wordmark
+//   3. Small "qr4emergency.com" line
+// The digits used to sit on the bottom bracket line with a small
+// caption trying to label them; that caption overlapped the QR
+// bottom modules and read as noise. Giving the digits their own row
+// under the frame fixes that: the bracket line carries the human
+// label ("EXTENSION NO.") and the actual digits sit below in a
+// clean white strip where nothing can obscure them.
+const AFTER_FRAME_GAP = 14;  // gap between bottom bracket and digits row
+const DIGITS_SIZE = 34;
+const DIGITS_BASELINE_Y = QR_FRAME_TOP + QR_FRAME_H + AFTER_FRAME_GAP + DIGITS_SIZE * 0.78;
+const DIGITS_TO_BENAYAK_GAP = 22;
+const BENAYAK_SIZE = 46;
+const BENAYAK_BASELINE_Y = DIGITS_BASELINE_Y + DIGITS_TO_BENAYAK_GAP + BENAYAK_SIZE * 0.78;
+const WEBSITE_SIZE = 14;
+const WEBSITE_GAP = 10;
+const WEBSITE_BASELINE_Y = BENAYAK_BASELINE_Y + WEBSITE_GAP + WEBSITE_SIZE;
+
+const FOOTER_TOP = WEBSITE_BASELINE_Y + 14;
+const FOOTER_H = 44;
+const H = FOOTER_TOP + FOOTER_H;
+
+// Geometry the print-sheet renderer (stickerSheet.js) needs to place the
+// QR and digits on top of the shared artwork.
+export const STICKER_LAYOUT = {
+  width: W, height: H, qrX: QR_X, qrY: QR_Y, qrSize: QR_SIZE,
+};
+
 /**
  * Build the SVG for one sticker.
  *
  * @param {object} opts
- * @param {string} opts.qrPngB64 — base64 of the QR PNG (no data: prefix)
+ * @param {string|null} opts.qrPngB64 — base64 of the QR PNG (no data:
+ *   prefix); null leaves the QR and digits out (shared sheet artwork)
  * @param {string} opts.digits — extension number shown in the pill
  * @param {boolean} [opts.showVehicle] — auto-QR case, prints vehicle number
  * @param {string} [opts.vehicleNumber] — used only when showVehicle
  * @returns {string} SVG document
  */
 function buildStickerSvg({ qrPngB64, digits, showVehicle, vehicleNumber }) {
-  // Vertical layout — matches the PDF reference:
-  //   1. Red header: QR 4 EMERGENCY + SCAN TO CALL OWNER
-  //   2. QR frame with corner brackets.
-  //      Top bracket line:    vehicle number (where auto QR)
-  //      Bottom bracket line: actual extension digits (NOT the
-  //                           "Extension Number" placeholder label — the
-  //                           real printed digits sit on this line, same
-  //                           red mono treatment as the vehicle number)
-  //      Red medical crosses flanking the frame OUTSIDE on left + right
-  //   3. Centered large "BE NAYAK" wordmark
-  //   4. Small "qr4emergency.com" line
-  //   5. Red footer: ⚠ ACCIDENT | 📍 TRACKING | ℗ NO PARKING
-  const HEADER_H = 80;
-  const HEADER_TO_FRAME_GAP = 24; // clearance above vehicle text (text extends above frame top)
-
-  const QR_SIZE = 260;
-  const QR_MARGIN_TOP = 18;    // gap between QR top and top bracket line
-  const QR_MARGIN_BOTTOM = 18; // gap between QR bottom and bottom bracket line
-  const QR_FRAME_H = QR_SIZE + QR_MARGIN_TOP + QR_MARGIN_BOTTOM;
-  const QR_FRAME_W = 300;
-  const QR_FRAME_TOP = HEADER_H + HEADER_TO_FRAME_GAP;
-  const QR_FRAME_X = (W - QR_FRAME_W) / 2;
-  const QR_X = (W - QR_SIZE) / 2;
-  const QR_Y = QR_FRAME_TOP + QR_MARGIN_TOP;
-
-  // Text baselines centred vertically on the bracket lines. The 10 / 7
-  // offsets are ~35% of the font sizes used (vehicle = mono 28, ext
-  // label = heading 20).
-  const VEHICLE_BASELINE_Y = QR_FRAME_TOP + 10;              // sits ON top bracket line
-  const EXT_LABEL_BASELINE_Y = QR_FRAME_TOP + QR_FRAME_H + 7; // "EXTENSION NO." on bottom bracket line
-
-  // Block below the QR frame, in order:
-  //   1. Big red mono extension digits (own dedicated row, clean space)
-  //   2. Large "BE NAYAK" wordmark
-  //   3. Small "qr4emergency.com" line
-  // The digits used to sit on the bottom bracket line with a small
-  // caption trying to label them; that caption overlapped the QR
-  // bottom modules and read as noise. Giving the digits their own row
-  // under the frame fixes that: the bracket line carries the human
-  // label ("EXTENSION NO.") and the actual digits sit below in a
-  // clean white strip where nothing can obscure them.
-  const AFTER_FRAME_GAP = 14;  // gap between bottom bracket and digits row
-  const DIGITS_SIZE = 34;
-  const DIGITS_BASELINE_Y = QR_FRAME_TOP + QR_FRAME_H + AFTER_FRAME_GAP + DIGITS_SIZE * 0.78;
-  const DIGITS_TO_BENAYAK_GAP = 22;
-  const BENAYAK_SIZE = 46;
-  const BENAYAK_BASELINE_Y = DIGITS_BASELINE_Y + DIGITS_TO_BENAYAK_GAP + BENAYAK_SIZE * 0.78;
-  const WEBSITE_SIZE = 14;
-  const WEBSITE_GAP = 10;
-  const WEBSITE_BASELINE_Y = BENAYAK_BASELINE_Y + WEBSITE_GAP + WEBSITE_SIZE;
-
-  const FOOTER_TOP = WEBSITE_BASELINE_Y + 14;
-  const FOOTER_H = 44;
-  const H = FOOTER_TOP + FOOTER_H;
-
   // Bracket arm length — long enough to reach almost to each text label.
   // The white bg rect painted behind each text hides the bracket segment
   // underneath so the line visually "breaks" around the data.
@@ -404,10 +411,10 @@ function buildStickerSvg({ qrPngB64, digits, showVehicle, vehicleNumber }) {
     })}
 
     <!-- ── QR image ─────────────────────────────────────────── -->
-    <image href="data:image/png;base64,${qrPngB64}"
+    ${qrPngB64 ? `<image href="data:image/png;base64,${qrPngB64}"
            x="${QR_X}" y="${QR_Y}"
            width="${QR_SIZE}" height="${QR_SIZE}"
-           preserveAspectRatio="none"/>
+           preserveAspectRatio="none"/>` : ''}
 
     <!-- ── Bold black corner brackets around the QR ─────────── -->
     <!-- Each bracket is drawn as a single stroked path with rounded
@@ -491,9 +498,7 @@ function buildStickerSvg({ qrPngB64, digits, showVehicle, vehicleNumber }) {
          Big red mono on plain white. No QR / bracket / caption
          overlap anywhere near it, so bystanders see the IVR extension
          clearly. Matches the "EXTENSION NO." label above it. ─────── -->
-    ${textPath(String(digits || '—'), W / 2, DIGITS_BASELINE_Y, {
-      font: FONT_MONO, size: DIGITS_SIZE, fill: RED, anchor: 'middle', letterSpacing: 2,
-    })}
+    ${qrPngB64 ? digitsSvg(digits) : ''}
 
     <!-- ── BE NAYAK wordmark — large, centered ──────────────────── -->
     ${textPath('BE NAYAK', W / 2, BENAYAK_BASELINE_Y, {
@@ -521,6 +526,28 @@ function buildStickerSvg({ qrPngB64, digits, showVehicle, vehicleNumber }) {
         rx="${32 - BORDER_W / 2}" ry="${32 - BORDER_W / 2}"
         fill="none" stroke="${INK}" stroke-width="${BORDER_W}"/>
 </svg>`;
+}
+
+function digitsSvg(digits) {
+  return textPath(String(digits || '—'), W / 2, DIGITS_BASELINE_Y, {
+    font: FONT_MONO, size: DIGITS_SIZE, fill: RED, anchor: 'middle', letterSpacing: 2,
+  });
+}
+
+/** Extension digits as SVG path data, in sticker coordinates. */
+export function stickerDigitsPaths(digits) {
+  return [...digitsSvg(digits).matchAll(/ d="([^"]+)"/g)].map((m) => m[1]);
+}
+
+/**
+ * The sticker artwork without QR or digits. 4× the base size is ~650 DPI
+ * at the 2.8 in printed width.
+ */
+export async function renderStickerTemplatePng() {
+  if (!(await ensureFontsLoaded())) throw new Error('Sticker fonts failed to load');
+  const svg = buildStickerSvg({ qrPngB64: null, digits: '', showVehicle: false });
+  return new Resvg(svg, { background: WHITE, fitTo: { mode: 'width', value: W * 4 } })
+    .render().asPng();
 }
 
 // ── Footer helpers ────────────────────────────────────────────────
