@@ -263,7 +263,7 @@ const W = 460;
 //   4. Small "qr4emergency.com" line
 //   5. Red footer: ⚠ ACCIDENT | 📍 TRACKING | ℗ NO PARKING
 const HEADER_H = 80;
-const HEADER_TO_FRAME_GAP = 24; // clearance above vehicle text (text extends above frame top)
+const HEADER_TO_FRAME_GAP = 20; // clearance above vehicle text (text extends above frame top)
 
 const QR_SIZE = 260;
 const QR_MARGIN_TOP = 18;    // gap between QR top and top bracket line
@@ -294,21 +294,26 @@ const EXT_LABEL_BASELINE_Y = QR_FRAME_TOP + QR_FRAME_H + 7; // "EXTENSION NO." o
 const AFTER_FRAME_GAP = 14;  // gap between bottom bracket and digits row
 const DIGITS_SIZE = 34;
 const DIGITS_BASELINE_Y = QR_FRAME_TOP + QR_FRAME_H + AFTER_FRAME_GAP + DIGITS_SIZE * 0.78;
-const DIGITS_TO_BENAYAK_GAP = 22;
+const DIGITS_TO_BENAYAK_GAP = 20;
 const BENAYAK_SIZE = 46;
 const BENAYAK_BASELINE_Y = DIGITS_BASELINE_Y + DIGITS_TO_BENAYAK_GAP + BENAYAK_SIZE * 0.78;
 const WEBSITE_SIZE = 14;
 const WEBSITE_GAP = 10;
 const WEBSITE_BASELINE_Y = BENAYAK_BASELINE_Y + WEBSITE_GAP + WEBSITE_SIZE;
 
-const FOOTER_TOP = WEBSITE_BASELINE_Y + 14;
+const FOOTER_TOP = WEBSITE_BASELINE_Y + 10;
 const FOOTER_H = 44;
-const H = FOOTER_TOP + FOOTER_H;
+const H = FOOTER_TOP + FOOTER_H; // W:H matches the printed 6.7 × 8.3 cm
+
+// Outer border ring — thin black stroke around the entire sticker.
+const BORDER_W = 3;
+const CORNER_R = 32;
 
 // Geometry the print-sheet renderer (stickerSheet.js) needs to place the
 // QR and digits on top of the shared artwork.
 export const STICKER_LAYOUT = {
   width: W, height: H, qrX: QR_X, qrY: QR_Y, qrSize: QR_SIZE,
+  borderWidth: BORDER_W, cornerRadius: CORNER_R,
 };
 
 /**
@@ -316,7 +321,8 @@ export const STICKER_LAYOUT = {
  *
  * @param {object} opts
  * @param {string|null} opts.qrPngB64 — base64 of the QR PNG (no data:
- *   prefix); null leaves the QR and digits out (shared sheet artwork)
+ *   prefix); null leaves the QR, digits and border out (shared sheet
+ *   artwork; stickerSheet.js draws those as vectors)
  * @param {string} opts.digits — extension number shown in the pill
  * @param {boolean} [opts.showVehicle] — auto-QR case, prints vehicle number
  * @param {string} [opts.vehicleNumber] — used only when showVehicle
@@ -328,9 +334,6 @@ function buildStickerSvg({ qrPngB64, digits, showVehicle, vehicleNumber }) {
   // underneath so the line visually "breaks" around the data.
   const ARM = 70;
   const BRACKET_W = 8;
-
-  // Outer border ring — thin black stroke around the entire sticker.
-  const BORDER_W = 3;
 
   // Medical cross — flat solid red plus sign. Two overlapping rects
   // (vertical bar + horizontal bar), same red as the header + footer.
@@ -356,7 +359,10 @@ function buildStickerSvg({ qrPngB64, digits, showVehicle, vehicleNumber }) {
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W * 3}" height="${H * 3}">
   <defs>
     <clipPath id="card">
-      <rect x="0" y="0" width="${W}" height="${H}" rx="32" ry="32"/>
+      <!-- Ends under the middle of the border, so no red shows outside it. -->
+      <rect x="${BORDER_W / 2}" y="${BORDER_W / 2}"
+            width="${W - BORDER_W}" height="${H - BORDER_W}"
+            rx="${CORNER_R - BORDER_W / 2}" ry="${CORNER_R - BORDER_W / 2}"/>
     </clipPath>
 
     <!-- Gradients — subtle top-to-bottom variation gives the red bands
@@ -521,10 +527,10 @@ function buildStickerSvg({ qrPngB64, digits, showVehicle, vehicleNumber }) {
        Thin black stroke around the whole sticker. Painted OUTSIDE the
        clipPath so the rounded-rectangle stroke isn't cropped by the
        clip. Matches the reference art's printed edge trim. -->
-  <rect x="${BORDER_W / 2}" y="${BORDER_W / 2}"
+  ${qrPngB64 ? `<rect x="${BORDER_W / 2}" y="${BORDER_W / 2}"
         width="${W - BORDER_W}" height="${H - BORDER_W}"
-        rx="${32 - BORDER_W / 2}" ry="${32 - BORDER_W / 2}"
-        fill="none" stroke="${INK}" stroke-width="${BORDER_W}"/>
+        rx="${CORNER_R - BORDER_W / 2}" ry="${CORNER_R - BORDER_W / 2}"
+        fill="none" stroke="${INK}" stroke-width="${BORDER_W}"/>` : ''}
 </svg>`;
 }
 
@@ -540,8 +546,8 @@ export function stickerDigitsPaths(digits) {
 }
 
 /**
- * The sticker artwork without QR or digits. 4× the base size is ~680 DPI
- * at the 2.7 in printed width.
+ * The sticker artwork without QR, digits or border. 4× the base size is ~680 DPI
+ * at the 6.7 cm printed width.
  */
 export async function renderStickerTemplatePng() {
   if (!(await ensureFontsLoaded())) throw new Error('Sticker fonts failed to load');
@@ -552,36 +558,32 @@ export async function renderStickerTemplatePng() {
 
 // ── Footer helpers ────────────────────────────────────────────────
 
-// Three feature badges with thin white dividers between them.
-// Each [icon + gap + label] block is centred on its column using the
-// REAL measured label width so ACCIDENT (short) and NO PARKING (long)
-// each sit dead-centre in their third. Dividers land halfway between
-// adjacent columns.
+// Three feature badges with thin white dividers between them. Badge
+// widths are measured, then spread so both ends keep the same distance
+// from the sticker edge and both gaps between badges are equal.
 function footerRow2(y) {
-  const ICON_SIZE = 22;
-  const ICON_TEXT_GAP = 8;
-  const FONT_SIZE = 18;
+  const EDGE_PAD = 18; // clears the rounded corners
+  const ICON_SIZE = 21;
+  const ICON_TEXT_GAP = 6;
+  const FONT_SIZE = 17;
   const LETTER_SPACING = 0.4;
   const font = FONT_HEADING;
   const opts = { font, size: FONT_SIZE, letterSpacing: LETTER_SPACING };
 
   const cols = [
-    { cx: W * 0.18, icon: iconWarning, label: 'ACCIDENT' },
-    { cx: W * 0.50, icon: iconPin,     label: 'TRACKING' },
-    { cx: W * 0.82, icon: iconParking, label: 'NO PARKING' },
+    { icon: iconWarning, label: 'ACCIDENT' },
+    { icon: iconPin,     label: 'TRACKING' },
+    { icon: iconParking, label: 'NO PARKING' },
   ];
 
   let out = '';
-  // Compute each badge's real horizontal extent so we can drop dividers
-  // in the ACTUAL gap between adjacent badges (not the fixed column
-  // midpoints). Prevents the previous collision where NO PARKING's (P)
-  // circle came within ~4px of the divider hairline.
-  const boxes = cols.map((c) => {
-    const textW = measureTextWidth(c.label, opts);
-    const totalW = ICON_SIZE + ICON_TEXT_GAP + textW;
-    const iconX = c.cx - totalW / 2;
-    const textX = iconX + ICON_SIZE + ICON_TEXT_GAP;
-    return { c, iconX, textX, totalW, leftEdge: iconX, rightEdge: iconX + totalW };
+  const widths = cols.map((c) => ICON_SIZE + ICON_TEXT_GAP + measureTextWidth(c.label, opts));
+  const gap = (W - EDGE_PAD * 2 - widths.reduce((a, b) => a + b, 0)) / (cols.length - 1);
+  let x = EDGE_PAD;
+  const boxes = cols.map((c, i) => {
+    const box = { c, iconX: x, textX: x + ICON_SIZE + ICON_TEXT_GAP, leftEdge: x, rightEdge: x + widths[i] };
+    x += widths[i] + gap;
+    return box;
   });
   for (const b of boxes) {
     out += `

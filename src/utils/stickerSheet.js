@@ -1,14 +1,15 @@
 // Print-ready sheets of manual QR stickers, as a PDF at true physical size.
 //
 //   Sheet   11.5 × 17.5 in
-//   Sticker 2.7 × 3.4 in, 4 across × 5 down = 20 per sheet
-//   Cell    2.875 × 3.5 in, sticker centred, leaving a cutting gap of
-//           0.175 in between columns and 0.1 in between rows
+//   Sticker 6.7 × 8.3 cm, 4 across × 5 down = 20
+//   Gap     5 mm between stickers, the same across and down.
+//           The grid is centred on the sheet. Small + marks show where the
+//           cuts cross, in the middle of each gap.
 //
 // The artwork that never changes (header, brackets, wordmark, footer) is
-// embedded once and reused for every sticker. The QR code and extension
-// digits differ per sticker and are drawn as vector shapes, so they print
-// sharp at any resolution and a 500-sticker PDF stays small.
+// embedded once and reused for every sticker. The QR code, extension
+// digits and border are drawn as vector shapes, so they stay sharp at any
+// zoom or resolution and a 500-sticker PDF stays small.
 
 import QRCode from 'qrcode';
 import {
@@ -24,13 +25,15 @@ const IN = 72; // PDF points per inch
 export const SHEET = {
   width: 11.5, height: 17.5,
   cols: 4, rows: 5,
-  stickerWidth: 2.7, stickerHeight: 3.4,
+  stickerWidth: 6.7 / 2.54, stickerHeight: 8.3 / 2.54,
+  gap: 0.5 / 2.54,
+  markArm: 0.12, // length of each arm of a cut mark
 };
 export const STICKERS_PER_SHEET = SHEET.cols * SHEET.rows;
 
 const INK = rgb(0x0f / 255, 0x11 / 255, 0x15 / 255);
 const RED = rgb(0xe5 / 255, 0x1e / 255, 0x25 / 255);
-const CUT_LINE = rgb(0.35, 0.35, 0.35);
+const CUT_MARK = rgb(0.35, 0.35, 0.35);
 
 // QR modules as one SVG path in sticker coordinates. Horizontal runs are
 // merged; rows overlap by a hair so viewers don't show seams between them.
@@ -55,16 +58,46 @@ function qrPath(url) {
   return d;
 }
 
-function drawCutLines(page) {
-  const { width, height, cols, rows } = SHEET;
+// The sticker's rounded border as an SVG path, along the stroke's centre.
+const BORDER_PATH = (() => {
+  const { width, height, borderWidth, cornerRadius } = STICKER_LAYOUT;
+  const a = borderWidth / 2;
+  const r = cornerRadius - a;
+  const x1 = width - a;
+  const y1 = height - a;
+  const k = r * 0.44772; // bezier circle: distance of control point from corner
+  return `M${a + r} ${a}L${x1 - r} ${a}C${x1 - k} ${a} ${x1} ${a + k} ${x1} ${a + r}`
+    + `L${x1} ${y1 - r}C${x1} ${y1 - k} ${x1 - k} ${y1} ${x1 - r} ${y1}`
+    + `L${a + r} ${y1}C${a + k} ${y1} ${a} ${y1 - k} ${a} ${y1 - r}`
+    + `L${a} ${a + r}C${a} ${a + k} ${a + k} ${a} ${a + r} ${a}Z`;
+})();
+
+// Distance from one sticker to the next, and the blank margin around the
+// centred grid, in inches.
+const PITCH_X = SHEET.stickerWidth + SHEET.gap;
+const PITCH_Y = SHEET.stickerHeight + SHEET.gap;
+const MARGIN_X = (SHEET.width - SHEET.cols * PITCH_X + SHEET.gap) / 2;
+const MARGIN_Y = (SHEET.height - SHEET.rows * PITCH_Y + SHEET.gap) / 2;
+
+// A mark at every point where two cuts cross, half a gap away from the
+// stickers. Arms never point outwards from the grid, so the outer marks
+// are T shapes and the four corners are L shapes.
+function drawCutMarks(page) {
+  const { cols, rows, gap, markArm } = SHEET;
   const line = (x0, y0, x1, y1) => page.drawLine({
     start: { x: x0 * IN, y: y0 * IN },
     end: { x: x1 * IN, y: y1 * IN },
     thickness: 0.5,
-    color: CUT_LINE,
+    color: CUT_MARK,
   });
-  for (let c = 1; c < cols; c++) line((c * width) / cols, 0, (c * width) / cols, height);
-  for (let r = 1; r < rows; r++) line(0, (r * height) / rows, width, (r * height) / rows);
+  for (let c = 0; c <= cols; c++) {
+    for (let r = 0; r <= rows; r++) {
+      const x = MARGIN_X - gap / 2 + c * PITCH_X;
+      const y = MARGIN_Y - gap / 2 + r * PITCH_Y;
+      line(x - (c > 0 ? markArm : 0), y, x + (c < cols ? markArm : 0), y);
+      line(x, y - (r > 0 ? markArm : 0), x, y + (r < rows ? markArm : 0));
+    }
+  }
 }
 
 /**
@@ -79,20 +112,18 @@ export async function renderStickerSheetsPdf(items) {
 
   const w = SHEET.stickerWidth * IN;
   const h = SHEET.stickerHeight * IN;
-  const cellW = (SHEET.width * IN) / SHEET.cols;
-  const cellH = (SHEET.height * IN) / SHEET.rows;
 
   let page;
   items.forEach((item, i) => {
     const slot = i % STICKERS_PER_SHEET;
     if (slot === 0) {
       page = pdf.addPage([SHEET.width * IN, SHEET.height * IN]);
-      drawCutLines(page);
+      drawCutMarks(page);
     }
     const col = slot % SHEET.cols;
     const row = Math.floor(slot / SHEET.cols);
-    const left = col * cellW + (cellW - w) / 2;
-    const top = SHEET.height * IN - row * cellH - (cellH - h) / 2; // PDF y runs upwards
+    const left = (MARGIN_X + col * PITCH_X) * IN;
+    const top = (SHEET.height - MARGIN_Y - row * PITCH_Y) * IN; // PDF y runs upwards
 
     page.drawImage(art, { x: left, y: top - h, width: w, height: h });
 
@@ -103,6 +134,9 @@ export async function renderStickerSheetsPdf(items) {
         w / STICKER_LAYOUT.width, 0, 0, h / STICKER_LAYOUT.height, left, top
       )
     );
+    page.drawSvgPath(BORDER_PATH, {
+      x: 0, y: 0, borderColor: INK, borderWidth: STICKER_LAYOUT.borderWidth,
+    });
     page.drawSvgPath(qrPath(item.alert_url), { x: 0, y: 0, color: INK, borderWidth: 0 });
     for (const d of stickerDigitsPaths(item.digits)) {
       page.drawSvgPath(d, { x: 0, y: 0, color: RED, borderWidth: 0 });
